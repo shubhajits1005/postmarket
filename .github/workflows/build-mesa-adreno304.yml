@@ -10,10 +10,15 @@ jobs:
       - name: Set up QEMU for ARMv7 emulation
         uses: docker/setup-qemu-action@v3
 
-      - name: Build Driver inside Alpine 3.20 ARMv7 Container
+      - name: Build Driver inside Alpine 3.20 ARMv7 Container (Multi-Core)
         run: |
+          # Detect physical vCPUs on the GitHub Actions host (typically 4 cores)
+          HOST_CORES=$(nproc)
+          echo "GitHub runner has ${HOST_CORES} vCPUs. Spawning ${HOST_CORES} parallel compilation jobs."
+
           docker run --rm \
             --platform linux/arm/v7 \
+            -e JOBS="${HOST_CORES}" \
             -v ${{ github.workspace }}:/output \
             alpine:3.20 /bin/sh -c "
               set -e
@@ -37,7 +42,7 @@ jobs:
                 patch -p1 < \"\$patchfile\" || true
               done
 
-              echo '=== 4. Configuring Meson for Snapdragon 205 (512MB RAM) ==='
+              echo '=== 4. Configuring Meson (Enabling KGSL Backend) ==='
               meson setup build \
                 --prefix=/usr \
                 --sysconfdir=/etc \
@@ -45,6 +50,7 @@ jobs:
                 --strip \
                 -Dgallium-drivers=freedreno \
                 -Dvulkan-drivers= \
+                -Dfreedreno-kmds=msm,kgsl \
                 -Dllvm=disabled \
                 -Dplatforms=x11 \
                 -Dgles1=disabled \
@@ -54,13 +60,12 @@ jobs:
                 -Dgbm=enabled \
                 -Dglx=dri
 
-              echo '=== 5. Compiling with Ninja ==='
-              ninja -C build
+              echo \"=== 5. Compiling with Ninja using \$JOBS parallel jobs ===\"
+              ninja -C build -j \"\$JOBS\"
 
               echo '=== 6. Packaging & stripping debug symbols ==='
               DESTDIR=/tmp/pkg ninja -C build install
 
-              # Strip shared objects to keep RAM and storage usage minimal
               find /tmp/pkg/usr/lib -name '*.so*' -exec strip --strip-unneeded {} + 2>/dev/null || true
 
               tar -czvf /output/mesa-freedreno-kgsl-armv7.tar.gz -C /tmp/pkg .
