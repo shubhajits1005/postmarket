@@ -46,7 +46,7 @@ jobs:
                 -Dgallium-drivers=freedreno \
                 -Dvulkan-drivers= \
                 -Dllvm=disabled \
-                -Dplatforms=x11,surfaceless \
+                -Dplatforms=x11 \
                 -Dgles1=disabled \
                 -Dgles2=enabled \
                 -Dopengl=true \
@@ -72,3 +72,4 @@ jobs:
         with:
           name: mesa-freedreno-kgsl-armv7
           path: mesa-freedreno-kgsl-armv7.tar.gz
+          
