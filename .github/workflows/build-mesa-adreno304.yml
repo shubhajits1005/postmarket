@@ -22,8 +22,8 @@ jobs:
               apk update
               apk add build-base meson ninja git python3 py3-mako py3-yaml py3-packaging \
                       bison flex libdrm-dev libx11-dev libxext-dev libxfixes-dev \
-                      libxdamage-dev libxshmfence-dev libxrandr-dev zlib-dev expat-dev \
-                      eudev-dev patch curl xz
+                      libxdamage-dev libxshmfence-dev libxrandr-dev libxrender-dev \
+                      libxxf86vm-dev zlib-dev expat-dev eudev-dev patch curl xz
 
               echo '=== 2. Downloading Mesa 24.2.8 source ==='
               wget https://archive.mesa3d.org/mesa-24.2.8.tar.xz
@@ -72,4 +72,3 @@ jobs:
         with:
           name: mesa-freedreno-kgsl-armv7
           path: mesa-freedreno-kgsl-armv7.tar.gz
-          
