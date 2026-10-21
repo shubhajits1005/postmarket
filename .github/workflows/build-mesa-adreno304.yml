@@ -1,0 +1,74 @@
+name: Build Mesa Freedreno KGSL for Adreno 304 (armv7l)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-armv7:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up QEMU for ARMv7 emulation
+        uses: docker/setup-qemu-action@v3
+
+      - name: Build Driver inside Alpine 3.20 ARMv7 Container
+        run: |
+          docker run --rm \
+            --platform linux/arm/v7 \
+            -v ${{ github.workspace }}:/output \
+            alpine:3.20 /bin/sh -c "
+              set -e
+
+              echo '=== 1. Installing build dependencies ==='
+              apk update
+              apk add build-base meson ninja git python3 py3-mako py3-yaml py3-packaging \
+                      bison flex libdrm-dev libx11-dev libxext-dev libxfixes-dev \
+                      libxdamage-dev libxshmfence-dev libxrandr-dev zlib-dev expat-dev \
+                      eudev-dev patch curl xz
+
+              echo '=== 2. Downloading Mesa 24.2.8 source ==='
+              wget https://archive.mesa3d.org/mesa-24.2.8.tar.xz
+              tar -xf mesa-24.2.8.tar.xz
+              cd mesa-24.2.8
+
+              echo '=== 3. Pulling and applying Freedreno KGSL patches ==='
+              git clone --depth 1 https://github.com/droidvm/mesa-freedreno-patchs.git /patches
+              for patchfile in /patches/freedreno-kgsl-patchs-for-24.2.8/*.patch; do
+                echo \"Applying \$patchfile...\"
+                patch -p1 < \"\$patchfile\" || true
+              done
+
+              echo '=== 4. Configuring Meson for Snapdragon 205 (512MB RAM) ==='
+              meson setup build \
+                --prefix=/usr \
+                --sysconfdir=/etc \
+                --buildtype=release \
+                --strip \
+                -Dgallium-drivers=freedreno \
+                -Dvulkan-drivers= \
+                -Dllvm=disabled \
+                -Dplatforms=x11,surfaceless \
+                -Dgles1=disabled \
+                -Dgles2=enabled \
+                -Dopengl=true \
+                -Degl=enabled \
+                -Dgbm=enabled \
+                -Dglx=dri
+
+              echo '=== 5. Compiling with Ninja ==='
+              ninja -C build
+
+              echo '=== 6. Packaging & stripping debug symbols ==='
+              DESTDIR=/tmp/pkg ninja -C build install
+
+              # Strip shared objects to keep RAM and storage usage minimal
+              find /tmp/pkg/usr/lib -name '*.so*' -exec strip --strip-unneeded {} + 2>/dev/null || true
+
+              tar -czvf /output/mesa-freedreno-kgsl-armv7.tar.gz -C /tmp/pkg .
+              echo '=== Build Complete ==='
+            "
+
+      - name: Upload Compiled Driver Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mesa-freedreno-kgsl-armv7
+          path: mesa-freedreno-kgsl-armv7.tar.gz
